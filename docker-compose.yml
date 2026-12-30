@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-equimind}
+      POSTGRES_USER: ${POSTGRES_USER:-equimind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-equimind} -d ${POSTGRES_DB:-equimind}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    env_file:
+      - .env
+    environment:
+      EQUIMIND_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-equimind}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-equimind}
+      EQUIMIND_MODEL_DIR: /app/artifacts/models
+      EQUIMIND_REPORTS_DIR: /app/artifacts/reports
+      EQUIMIND_LOG_JSON: "true"
+    volumes:
+      - ./artifacts:/app/artifacts
+      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "8000"
+    ports:
+      - "${API_BIND_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_BIND_PORT:-80}:80"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
